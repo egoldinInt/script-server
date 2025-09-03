@@ -9,6 +9,7 @@ export const STATUS_DISCONNECTED = 'disconnected';
 export const STATUS_ERROR = 'error';
 
 let oneSecDelay = 1000;
+let chunkLimit = 1000;
 
 export default (id, scriptName, parameterValues) => {
 
@@ -140,13 +141,21 @@ export default (id, scriptName, parameterValues) => {
                 if (!log) {
                     state.logChunks = [];
                 } else if (Array.isArray(log)) {
-                    state.logChunks = log;
+                    // Ensure the array doesn't exceed chunkLimit
+                    if (log.length > chunkLimit) {
+                        state.logChunks = log.slice(-chunkLimit);
+                    } else {
+                        state.logChunks = log;
+                    }
                 } else {
                     state.logChunks = [log];
                 }
             },
 
             ADD_LOG_CHUNK(state, chunk) {
+                if (state.logChunks.length >= chunkLimit) {
+                    state.logChunks.shift();
+                }
                 state.logChunks.push(chunk);
             },
 
