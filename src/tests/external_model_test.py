@@ -175,6 +175,7 @@ class TestParseExternalSchedule(unittest.TestCase):
     def test_parse_full_config(self):
         parsed = parse_external_schedule(
             {'repeatable': False,
+             'autorun': True,
              'startDatetime': '2020-12-30',
              'repeatUnit': 'days',
              'repeatPeriod': 5,
@@ -184,6 +185,7 @@ class TestParseExternalSchedule(unittest.TestCase):
 
         self.assertDictEqual({
             'repeatable': False,
+            'autorun': True,
             'start_datetime': '2020-12-30',
             'repeat_unit': 'days',
             'repeat_period': 5,
@@ -198,6 +200,7 @@ class TestParseExternalSchedule(unittest.TestCase):
 
         self.assertDictEqual({
             'repeatable': False,
+            'autorun': False,
             'start_datetime': '2020-12-30',
             'repeat_unit': None,
             'repeat_period': None,
@@ -214,6 +217,7 @@ class TestParseExternalSchedule(unittest.TestCase):
 
         self.assertDictEqual({
             'repeatable': False,
+            'autorun': False,
             'start_datetime': '2020-12-30',
             'repeat_unit': None,
             'repeat_period': None,
