@@ -47,8 +47,12 @@ function onLoad() {
 
         if (config['type'] === 'google_oauth') {
             setupGoogleOAuth(loginContainer, config);
+        } else if (config['type'] === 'azure_ad_oauth') {
+            setupAzureAdOAuth(loginContainer, config);
         } else if (config['type'] === 'keycloak_openid') {
             setupKeycloakOpenid(loginContainer, config);
+        } else if (config['type'] === 'authentik') {
+            setupAuthentikAuth(loginContainer, config);
         } else if (config['type'] === 'gitlab') {
             setupGitlabOAuth(loginContainer, config);
         } else {
@@ -88,12 +92,28 @@ function setupGoogleOAuth(loginContainer, authConfig) {
         'login-google_oauth-button')
 }
 
+function setupAzureAdOAuth(loginContainer, authConfig) {
+    setupOAuth(
+        loginContainer,
+        authConfig,
+        'login-azure_ad_oauth-template',
+        'login-azure_ad_oauth-button')
+}
+
 function setupKeycloakOpenid(loginContainer, authConfig) {
     setupOAuth(
         loginContainer,
         authConfig,
         'login-keycloak-template',
         'login-keycloak-button')
+}
+
+function setupAuthentikAuth(loginContainer, authConfig) {
+    setupOAuth(
+        loginContainer,
+        authConfig,
+        'login-authentik-template',
+        'login-authentik-button')
 }
 
 function setupGitlabOAuth(loginContainer, authConfig) {
