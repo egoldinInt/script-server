@@ -28,6 +28,10 @@ export default {
     'outputFormat': {
       type: String,
       default: 'terminal'
+    },
+    'maxLines': {
+      type: Number,
+      default: null
     }
   },
   data: function () {
@@ -37,7 +41,9 @@ export default {
       mouseDown: false,
       scrollUpdater: null,
       needScrollUpdate: false,
-      text: ''
+      text: '',
+      textLines: 0,
+      truncated: false
     }
   },
 
@@ -94,6 +100,8 @@ export default {
 
     setLog: function (text) {
       this.text = ''
+      this.textLines = 0
+      this.truncated = false
       this.output.clear()
 
       this.recalculateScrollPosition()
@@ -107,9 +115,35 @@ export default {
       }
 
       this.text += text
+      this.trimText(text)
+
       this.output.write(text);
 
+      if (this.output.truncated && !this.truncated) {
+        this.truncated = true
+        this.$emit('truncated')
+      }
+
       this.revalidateScroll();
+    },
+
+    trimText: function (appendedText) {
+      if (isNull(this.maxLines)) {
+        return
+      }
+
+      this.textLines += appendedText.split('\n').length - 1
+      if (this.textLines <= this.maxLines * 2) {
+        return
+      }
+
+      let start = this.text.length
+      for (let i = 0; (i < this.maxLines) && (start > 0); i++) {
+        start = this.text.lastIndexOf('\n', start - 1)
+      }
+
+      this.text = this.text.substring(start + 1)
+      this.textLines = this.maxLines
     },
 
     removeInlineImage: function (output_path) {
@@ -122,6 +156,30 @@ export default {
 
     copyLogToClipboard: function () {
       copyToClipboard(this.output.element);
+    },
+
+    recreateOutput: function () {
+      switch (this.outputFormat) {
+        case 'terminal':
+          this.output = new TerminalOutput(this.maxLines)
+          break
+        case 'html_iframe':
+          this.output = new HtmlIFrameOutput()
+          break
+        case 'html':
+          this.output = new HtmlOutput()
+          break
+        case 'text':
+          this.output = new TextOutput(this.maxLines)
+          break
+        default:
+          console.log('WARNING! Unknown outputFormat: "' + this.outputFormat + '". Falling back to terminal')
+          this.output = new TerminalOutput(this.maxLines)
+      }
+
+      this.output.write(this.text)
+
+      this.renderOutputElement()
     },
 
     renderOutputElement: function () {
@@ -153,28 +211,12 @@ export default {
     outputFormat: {
       immediate: true,
       handler: function () {
-        switch (this.outputFormat) {
-          case 'terminal':
-            this.output = new TerminalOutput()
-            break
-          case 'html_iframe':
-            this.output = new HtmlIFrameOutput()
-            break
-          case 'html':
-            this.output = new HtmlOutput()
-            break
-          case 'text':
-            this.output = new TextOutput()
-            break
-          default:
-            console.log('WARNING! Unknown outputFormat: "' + this.outputFormat + '". Falling back to terminal')
-            this.output = new TerminalOutput()
-        }
-
-        this.output.write(this.text)
-
-        this.renderOutputElement()
+        this.recreateOutput()
       }
+    },
+
+    maxLines: function () {
+      this.recreateOutput()
     }
   }
 }

@@ -214,6 +214,18 @@ class TestMaxRequestSize(unittest.TestCase):
         self.assertEqual(10, config.max_request_size_mb)
 
 
+class TestOutputLimits(unittest.TestCase):
+    def test_default_values(self):
+        config = _from_json({})
+        self.assertEqual(2048, config.output_replay_size_kb)
+        self.assertEqual(10000, config.browser_max_lines)
+
+    def test_custom_values(self):
+        config = _from_json({'output_limits': {'replay_size_kb': 64, 'browser_max_lines': '500'}})
+        self.assertEqual(64, config.output_replay_size_kb)
+        self.assertEqual(500, config.browser_max_lines)
+
+
 class TestSimpleConfigs(unittest.TestCase):
     def test_server_title(self):
         config = _from_json({'title': 'my server'})

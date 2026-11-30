@@ -1234,4 +1234,81 @@ describe('Test terminal model', function () {
             expect(this.changedLines).toEqual([[0, 1, 2], [1]])
         });
     });
+
+    describe('Test max lines', function () {
+
+        function writeLines(model, count) {
+            for (let i = 0; i < count; i++) {
+                model.write('line' + i + '\n');
+            }
+        }
+
+        it('Test no trimming within slack', function () {
+            const model = new TerminalModel(10);
+            writeLines(model, 11);
+
+            expect(model.lines.length).toBe(11)
+            expect(model.trimmedLinesCount).toBe(0)
+        });
+
+        it('Test trim top lines', function () {
+            const model = new TerminalModel(10);
+            writeLines(model, 12);
+
+            expect(model.lines).toEqual(['line2', 'line3', 'line4', 'line5', 'line6',
+                'line7', 'line8', 'line9', 'line10', 'line11'])
+            expect(model.trimmedLinesCount).toBe(2)
+        });
+
+        it('Test continue writing after trim', function () {
+            const model = new TerminalModel(10);
+            writeLines(model, 12);
+            model.write('last');
+
+            expect(model.lines.length).toBe(11)
+            expect(model.lines[10]).toBe('last')
+        });
+
+        it('Test styles shifted after trim', function () {
+            const model = new TerminalModel(10);
+            writeLines(model, 11);
+            model.write(format(31) + 'red' + format(0) + '\n');
+
+            expect(model.lines[9]).toBe('red')
+            assertStyles(model.getStyle(9), [new StyledRange(0, 3, new Style({color: 'red'}))]);
+            expect(model.getStyle(11)).toBeNil()
+        });
+
+        it('Test trim notifies listeners', function () {
+            const model = new TerminalModel(10);
+            const trimmed = [];
+            model.addListener({
+                linesChanges: function () {
+                },
+                cleared: function () {
+                },
+                linesTrimmed: function (count) {
+                    trimmed.push(count);
+                }
+            });
+
+            writeLines(model, 12);
+
+            expect(trimmed).toEqual([2])
+        });
+
+        it('Test clear resets trimmed count', function () {
+            const model = new TerminalModel(10);
+            writeLines(model, 12);
+            model.clear();
+
+            expect(model.trimmedLinesCount).toBe(0)
+        });
+
+        it('Test unlimited by default', function () {
+            writeLines(this.model, 100);
+
+            expect(this.model.lines.length).toBe(100)
+        });
+    });
 });

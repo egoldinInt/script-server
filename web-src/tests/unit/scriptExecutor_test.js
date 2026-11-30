@@ -93,6 +93,81 @@ describe('Test scriptExecutor module', function () {
         });
     });
 
+    describe('Test log buffer', function () {
+        let store;
+
+        beforeEach(async function () {
+            store = createStore();
+
+            await store.dispatch('scriptExecutor/reconnect');
+            await timeout(20);
+        });
+
+        async function sendEvent(event, data) {
+            currentSocket.send(JSON.stringify({event, data}));
+            await timeout(20);
+        }
+
+        it('Test output appended', async function () {
+            await sendEvent('output', 'abc');
+            await sendEvent('output', 'def');
+
+            expect(store.state.scriptExecutor.logChunks).toEqual(['abc', 'def'])
+            expect(store.state.scriptExecutor.logTruncated).toBeFalse()
+        });
+
+        it('Test output_reset replaces log', async function () {
+            await sendEvent('output', 'abc');
+            await sendEvent('output_reset', {text: 'tail', truncatedChars: 0});
+
+            expect(store.state.scriptExecutor.logChunks).toEqual(['tail'])
+            expect(store.state.scriptExecutor.logChunksOffset).toBe(0)
+            expect(store.state.scriptExecutor.logTruncated).toBeFalse()
+        });
+
+        it('Test output_reset when truncated', async function () {
+            await sendEvent('output_reset', {text: 'tail', truncatedChars: 100});
+
+            expect(store.state.scriptExecutor.logTruncated).toBeTrue()
+        });
+
+        it('Test old chunks dropped when size exceeded', async function () {
+            store.commit('scriptExecutor/SET_MAX_LOG_SIZE', 10);
+
+            await sendEvent('output', 'aaaa');
+            await sendEvent('output', 'bbbb');
+            await sendEvent('output', 'cccc');
+
+            expect(store.state.scriptExecutor.logChunks).toEqual(['bbbb', 'cccc'])
+            expect(store.state.scriptExecutor.logChunksOffset).toBe(1)
+            expect(store.state.scriptExecutor.logTruncated).toBeTrue()
+        });
+
+        it('Test last chunk kept when bigger than max size', async function () {
+            store.commit('scriptExecutor/SET_MAX_LOG_SIZE', 2);
+
+            await sendEvent('output', 'abcdef');
+
+            expect(store.state.scriptExecutor.logChunks).toEqual(['abcdef'])
+        });
+
+        it('Test max size from server config', async function () {
+            const configuredStore = new Vuex.Store({
+                modules: {
+                    scriptExecutor: scriptExecutor(123, 'my script', {}),
+                    serverConfig: {
+                        namespaced: true,
+                        state: {outputLimits: {replaySizeKb: 3, browserMaxLines: 100}}
+                    }
+                }
+            });
+
+            await configuredStore.dispatch('scriptExecutor/reconnect');
+
+            expect(configuredStore.state.scriptExecutor.maxLogSize).toBe(3 * 1024)
+        });
+    });
+
     describe('Test socket disconnect', function () {
         let store;
 

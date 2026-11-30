@@ -224,6 +224,28 @@ class ExecutionLoggingService:
         log = file_content.split(OUTPUT_STARTED_MARKER, 1)[1]
         return _lstrip_any_linesep(log)
 
+    def open_log(self, execution_id):
+        """
+        :return: binary file object, positioned at the output start, or None if the log is not found
+        """
+        self._renew_files_cache()
+
+        file = self._ids_to_file_map.get(execution_id)
+        if file is None:
+            LOGGER.warning('open_log: file for %s id not found', execution_id)
+            return None
+
+        marker = OUTPUT_STARTED_MARKER.encode(ENCODING)
+
+        log_file = open(os.path.join(self._output_folder, file), 'rb')
+        for line in log_file:
+            if line.rstrip(b'\r\n') == marker:
+                return log_file
+
+        log_file.close()
+        LOGGER.warning('open_log: output marker not found for %s', execution_id)
+        return None
+
     def _extract_history_entry(self, file):
         file_path = os.path.join(self._output_folder, file)
         correct_format, parameters_text = self._read_parameters_text(file_path)
