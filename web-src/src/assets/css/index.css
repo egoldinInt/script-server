@@ -101,8 +101,10 @@ h6.header {
 }
 
 #login-panel .login-google_oauth .login-info-label,
+#login-panel .login-azure_ad_oauth .login-info-label,
 #login-panel .login-gitlab .login-info-label,
-#login-panel .login-keycloak .login-info-label {
+#login-panel .login-keycloak .login-info-label,
+#login-panel .login-authentik .login-info-label {
     margin-top: 16px;
 }
 
@@ -148,6 +150,10 @@ h6.header {
     background-image: url('../g-logo-plain.png');
 }
 
+#login-azure_ad_oauth-button {
+    background-image: url('../azure-ad-logo.png');
+}
+
 #login-panel .login-gitlab .login-info-label {
     margin-top: 16px;
 }
@@ -160,4 +166,9 @@ h6.header {
 #login-keycloak-button {
     padding-left: 42px;
     background-image: url('../keycloak_icon.png');
+}
+
+#login-authentik-button {
+    padding-left: 50px;
+    background-image: url('../authentik_icon.png');
 }

@@ -257,7 +257,7 @@ export default {
     },
 
     logChunksOffset() {
-      return this.currentExecutor ? this.currentExecutor.state.logChunksOffset : 0;
+      return (this.currentExecutor && this.currentExecutor.state.logChunksOffset) || 0;
     },
 
     logTruncated() {
@@ -353,7 +353,9 @@ export default {
 
     appendLog: function (text) {
       this.$refs.logPanel.appendLog(text);
-    }
+    },
+
+
   },
 
   watch: {
