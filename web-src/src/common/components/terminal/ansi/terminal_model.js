@@ -37,8 +37,9 @@ function addUniqueSortedInt(arr, value, start, end) {
 }
 
 export class TerminalModel {
-    constructor() {
+    constructor(maxLines = null) {
         this.listeners = [];
+        this.maxLines = maxLines;
 
         this.clear();
     }
@@ -124,6 +125,33 @@ export class TerminalModel {
                 listener.linesChanges(changedLines);
             }
         }
+
+        // trim with 10% slack, to avoid trimming on every new line
+        if ((this.maxLines !== null) && (this.lines.length > this.maxLines * 1.1)) {
+            this.trimTopLines(this.lines.length - this.maxLines);
+        }
+    }
+
+    trimTopLines(count) {
+        this.lines.splice(0, count);
+
+        const newStyles = new Map();
+        this.lineStyles.forEach((styles, line) => {
+            if (line >= count) {
+                newStyles.set(line - count, styles);
+            }
+        });
+        this.lineStyles = newStyles;
+
+        this.currentLine = Math.max(0, this.currentLine - count);
+        this.maxLine = Math.max(0, this.maxLine - count);
+        this.savedCursorPosition = null;
+
+        this.trimmedLinesCount += count;
+
+        for (const listener of this.listeners) {
+            listener.linesTrimmed(count);
+        }
     }
 
     clear() {
@@ -142,6 +170,8 @@ export class TerminalModel {
         this.changedLines = [];
 
         this.savedCursorPosition = null;
+
+        this.trimmedLinesCount = 0;
 
         for (const listener of this.listeners) {
             listener.cleared();

@@ -1,3 +1,4 @@
+import inspect
 import logging
 from urllib.parse import urlencode
 
@@ -71,7 +72,10 @@ def check_authorization(func, ):
                     raise tornado.web.HTTPError(code, message)
 
         if authenticated and access_allowed:
-            return func(self, *args, **kwargs)
+            result = func(self, *args, **kwargs)
+            if inspect.iscoroutine(result):
+                return await result
+            return result
 
         if not isinstance(self, tornado.web.StaticFileHandler):
             message = 'Not authenticated'

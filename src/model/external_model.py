@@ -121,7 +121,11 @@ def server_conf_to_external(server_config, server_version):
     return {
         'title': server_config.title,
         'enableScriptTitles': server_config.enable_script_titles,
-        'version': server_version
+        'version': server_version,
+        'outputLimits': {
+            'replaySizeKb': server_config.output_replay_size_kb,
+            'browserMaxLines': server_config.browser_max_lines
+        }
     }
 
 

@@ -533,4 +533,26 @@ describe('Test terminal view', function () {
             assertImageLine(this.terminal.element.childNodes[3], '/images/img1.png');
         });
     });
+
+    describe('max lines', function () {
+
+        it('Test trimmed lines removed from DOM', function () {
+            const model = new TerminalModel(3);
+            const terminal = new Terminal(model);
+
+            model.write('a\nb\nc\nd\ne\n');
+
+            assertTexts(['c', 'd', 'e'], terminal.element);
+        });
+
+        it('Test write after trim', function () {
+            const model = new TerminalModel(3);
+            const terminal = new Terminal(model);
+
+            model.write('a\nb\nc\nd\ne\n');
+            model.write('f');
+
+            assertTexts(['d', 'e', 'f'], terminal.element);
+        });
+    });
 });

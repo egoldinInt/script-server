@@ -22,7 +22,14 @@
       <div v-if="schedulable" class="button-gap"></div>
       <ScheduleButton v-if="schedulable" :disabled="!enableScheduleButton" @click="openSchedule"/>
     </div>
-    <LogPanel v-show="showLog && !hasErrors && !hideExecutionControls" ref="logPanel" :outputFormat="outputFormat"/>
+    <div v-if="showLog && logTruncated && !hideExecutionControls" class="log-truncated-notice">
+      Older output is not shown.
+      <a :href="fullLogUrl" download target="_blank">Download full log</a>
+    </div>
+    <LogPanel v-show="showLog && !hasErrors && !hideExecutionControls" ref="logPanel"
+              :maxLines="maxLogLines"
+              :outputFormat="outputFormat"
+              @truncated="logPanelTruncated = true"/>
     <LogPanel v-if="preloadOutput && !showLog && !hasErrors && !hideExecutionControls"
               ref="preloadOutputPanel"
               :output-format="preloadOutputFormat"/>
@@ -70,6 +77,8 @@ import {mapActions, mapState} from 'vuex'
 import {STATUS_DISCONNECTED, STATUS_ERROR, STATUS_EXECUTING, STATUS_FINISHED} from '../../store/scriptExecutor';
 import ScriptParametersView from './script-parameters-view'
 
+const DEFAULT_MAX_LOG_LINES = 10000;
+
 export default {
   data: function () {
     return {
@@ -77,6 +86,7 @@ export default {
       everStarted: false,
       shownErrors: [],
       nextLogIndex: 0,
+      logPanelTruncated: false,
       lastInlineImages: {},
       scheduleMode: false,
       scriptConfigComponentsHeight: 0
@@ -115,6 +125,9 @@ export default {
       currentExecutor: 'currentExecutor'
     }),
     ...mapState('scripts', ['selectedScript']),
+    ...mapState('serverConfig', {
+      maxLogLines: state => isNull(state.outputLimits) ? DEFAULT_MAX_LOG_LINES : state.outputLimits.browserMaxLines
+    }),
 
     hasErrors: function () {
       return !isNull(this.shownErrors) && (this.shownErrors.length > 0);
@@ -243,6 +256,18 @@ export default {
       return this.currentExecutor.state.logChunks;
     },
 
+    logChunksOffset() {
+      return this.currentExecutor ? this.currentExecutor.state.logChunksOffset : 0;
+    },
+
+    logTruncated() {
+      return this.logPanelTruncated || (!isNull(this.currentExecutor) && this.currentExecutor.state.logTruncated);
+    },
+
+    fullLogUrl() {
+      return isNull(this.currentExecutor) ? null : 'history/execution_log/raw/' + this.currentExecutor.state.id;
+    },
+
     killEnabled() {
       return !isNull(this.currentExecutor) && this.currentExecutor.state.killEnabled;
     },
@@ -358,6 +383,7 @@ export default {
           if (isNull(newValue)) {
             this.setLog('');
             this.nextLogIndex = 0;
+            this.logPanelTruncated = false;
 
             return;
           }
@@ -365,10 +391,14 @@ export default {
           if (newValue !== oldValue) {
             this.setLog('');
             this.nextLogIndex = 0;
+            this.logPanelTruncated = false;
           }
 
-          for (; this.nextLogIndex < newValue.length; this.nextLogIndex++) {
-            const logChunk = newValue[this.nextLogIndex];
+          const offset = this.logChunksOffset;
+          this.nextLogIndex = Math.max(this.nextLogIndex, offset);
+
+          for (; this.nextLogIndex < offset + newValue.length; this.nextLogIndex++) {
+            const logChunk = newValue[this.nextLogIndex - offset];
 
             this.appendLog(logChunk);
           }
@@ -560,6 +590,16 @@ export default {
 
 .script-view >>> .log-panel {
   margin-top: 12px;
+}
+
+.log-truncated-notice {
+  margin-top: 12px;
+  color: var(--font-color-medium);
+}
+
+.log-truncated-notice a {
+  color: var(--primary-color);
+  margin-left: 8px;
 }
 
 </style>
