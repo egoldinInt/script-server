@@ -1,3 +1,4 @@
+import io
 import json
 import os
 import threading
@@ -14,10 +15,11 @@ from tornado.web import create_signed_value
 
 from auth.authorization import Authorizer, ANY_USER, EmptyGroupProvider
 from config.config_service import ConfigService
-from execution.logging import HistoryEntrySummary, HistoryPage, InvalidCursorException
+from execution.logging import HistoryEntry, HistoryEntrySummary, HistoryPage, InvalidCursorException
 from features.file_download_feature import FileDownloadFeature
 from features.file_upload_feature import FileUploadFeature
 from files.user_file_storage import UserFileStorage
+from model.model_helper import AccessProhibitedException
 from model.server_conf import ServerConfig, XSRF_PROTECTION_TOKEN, XSRF_PROTECTION_HEADER
 from tests import test_utils
 from tests.test_utils import MockAuthenticator
@@ -327,6 +329,41 @@ class ServerTest(TestCase):
             records, total if total is not None else len(records), next_cursor)
         return logging_service
 
+    def test_download_execution_log(self):
+        self.start_server(12345, '127.0.0.1')
+
+        history_entry = HistoryEntry()
+        history_entry.script_name = 'my script'
+        self.execution_logging_service.find_history_entry.return_value = history_entry
+        self.execution_logging_service.open_log.return_value = io.BytesIO(b'line1\nline2\n')
+
+        response = self._user_session.get('http://127.0.0.1:12345/history/execution_log/raw/123')
+
+        self.assertEqual(200, response.status_code)
+        self.assertEqual(b'line1\nline2\n', response.content)
+        self.assertEqual('attachment; filename*=UTF-8\'\'my%20script_123.log',
+                         response.headers['Content-Disposition'])
+        self.execution_logging_service.find_history_entry.assert_called_with('123', 'normal_user')
+
+    def test_download_execution_log_when_prohibited(self):
+        self.start_server(12345, '127.0.0.1')
+
+        self.execution_logging_service.find_history_entry.side_effect = AccessProhibitedException('not allowed')
+
+        response = self._user_session.get('http://127.0.0.1:12345/history/execution_log/raw/123')
+
+        self.assertEqual(403, response.status_code)
+        self.execution_logging_service.open_log.assert_not_called()
+
+    def test_download_execution_log_when_not_found(self):
+        self.start_server(12345, '127.0.0.1')
+
+        self.execution_logging_service.find_history_entry.return_value = None
+
+        response = self._user_session.get('http://127.0.0.1:12345/history/execution_log/raw/123')
+
+        self.assertEqual(404, response.status_code)
+
     @staticmethod
     def get_xsrf_token(session):
         response = session.get('http://127.0.0.1:12345/admin/scripts')
@@ -368,12 +405,14 @@ class ServerTest(TestCase):
         authenticator = MockAuthenticator()
         authenticator.add_user('normal_user', 'qwerty')
 
+        self.execution_logging_service = execution_logging_service
+
         server.init(config,
                     authenticator,
                     authorizer,
                     execution_service,
                     MagicMock(),
-                    execution_logging_service,
+                    self.execution_logging_service,
                     ConfigService(authorizer, self.conf_folder, True, test_utils.process_invoker),
                     MagicMock(),
                     FileUploadFeature(UserFileStorage(cookie_secret), test_utils.temp_folder),

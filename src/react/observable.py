@@ -109,16 +109,57 @@ class ReplayObservable(ObservableBase[T]):
     def __init__(self):
         super().__init__()
         self.chunks = []
+        self._replay_lock = threading.RLock()
 
     def _push(self, data: T):
-        self.chunks.append(data)
-        super()._push(data)
+        with self._replay_lock:
+            self.chunks.append(data)
+            super()._push(data)
 
     def subscribe(self, observer):
-        for chunk in self.chunks:
-            observer.on_next(chunk)
+        with self._replay_lock:
+            for chunk in self.chunks:
+                observer.on_next(chunk)
 
-        super().subscribe(observer)
+            super().subscribe(observer)
+
+    def subscribe_with_tail(self, observer, max_chars):
+        """
+        Subscribes observer to new data only (string chunks)
+        :return: (text of the last chunks up to max_chars, count of skipped chars)
+        """
+        with self._replay_lock:
+            tail_chunks = []
+            tail_size = 0
+            skipped = 0
+            line_broken = False
+
+            for i in range(len(self.chunks) - 1, -1, -1):
+                chunk = self.chunks[i]
+                if tail_size + len(chunk) <= max_chars:
+                    tail_chunks.append(chunk)
+                    tail_size += len(chunk)
+                    continue
+
+                cut_index = len(chunk) - (max_chars - tail_size)
+                tail_chunks.append(chunk[cut_index:])
+
+                skipped = cut_index + sum(len(c) for c in self.chunks[:i])
+                line_broken = chunk[cut_index - 1] != '\n'
+                break
+
+            super().subscribe(observer)
+
+        text = ''.join(reversed(tail_chunks))
+
+        if line_broken:
+            # start from a full line, to avoid broken lines and escape sequences
+            newline_index = text.find('\n')
+            if newline_index >= 0:
+                skipped += newline_index + 1
+                text = text[newline_index + 1:]
+
+        return text, skipped
 
     def dispose(self):
         self._close()

@@ -39,6 +39,8 @@ class ServerConfig(object):
         self.full_history_users = []
         self.code_editor_users = []
         self.max_request_size_mb = None
+        self.output_replay_size_kb = None
+        self.browser_max_lines = None
         self.callbacks_config = None
         self.user_header_name = None
         self.user_header_secret = None
@@ -229,6 +231,10 @@ def from_json(conf_path, temp_folder):
             LOGGER.warning('access.user_header_secret has no effect without access.user_header_name')
 
     config.max_request_size_mb = read_int_from_config('max_request_size', json_object, default=10)
+
+    output_limits = model_helper.read_dict(json_object, 'output_limits')
+    config.output_replay_size_kb = read_int_from_config('replay_size_kb', output_limits, default=2048)
+    config.browser_max_lines = read_int_from_config('browser_max_lines', output_limits, default=10000)
 
     config.secret_storage_file = json_object.get('secret_storage_file', os.path.join(temp_folder, 'secret.dat'))
     config.xsrf_protection = _parse_xsrf_protection(security)

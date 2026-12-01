@@ -3,13 +3,17 @@ import {Terminal} from '@/common/components/terminal/ansi/terminal_view'
 import {addClass} from '@/common/utils/common'
 
 export class TerminalOutput {
-    constructor() {
-        this.terminalModel = new TerminalModel();
+    constructor(maxLines = null) {
+        this.terminalModel = new TerminalModel(maxLines);
         this.terminal = new Terminal(this.terminalModel);
 
         this.element = this.terminal.element
 
         addClass(this.element, 'terminal-output')
+    }
+
+    get truncated() {
+        return this.terminalModel.trimmedLinesCount > 0
     }
 
     clear() {

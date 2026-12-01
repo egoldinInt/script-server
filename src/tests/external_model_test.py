@@ -160,6 +160,14 @@ class TestServerConf(unittest.TestCase):
         self.assertIs(False, external_config.get('enableScriptTitles'))
         self.assertIs('1.14.0', external_config.get('version'))
 
+    def test_output_limits(self):
+        config = ServerConfig()
+        config.output_replay_size_kb = 64
+        config.browser_max_lines = 500
+
+        external_config = server_conf_to_external(config, None)
+        self.assertEqual({'replaySizeKb': 64, 'browserMaxLines': 500}, external_config.get('outputLimits'))
+
     def test_config_with_none_values(self):
         config = ServerConfig()
         config.title = None

@@ -833,6 +833,77 @@ class TestObservable(unittest.TestCase):
         observable.close()
         self.assertEqual([], read_until_closed(replay, timeout=0.001))
 
+    def test_replay_subscribe_with_tail_all_fits(self):
+        observable = self.create_replay_observable()
+        observable.push('line1\n')
+        observable.push('line2\n')
+
+        observer = _StoringObserver()
+        tail, skipped = observable.subscribe_with_tail(observer, 100)
+
+        self.assertEqual('line1\nline2\n', tail)
+        self.assertEqual(0, skipped)
+        self.assertEqual([], observer.data)
+
+    def test_replay_subscribe_with_tail_empty(self):
+        observable = self.create_replay_observable()
+
+        tail, skipped = observable.subscribe_with_tail(_StoringObserver(), 100)
+
+        self.assertEqual('', tail)
+        self.assertEqual(0, skipped)
+
+    def test_replay_subscribe_with_tail_truncated_whole_chunks(self):
+        observable = self.create_replay_observable()
+        observable.push('aaaa\n')
+        observable.push('bbbb\n')
+        observable.push('cccc\n')
+
+        tail, skipped = observable.subscribe_with_tail(_StoringObserver(), 10)
+
+        self.assertEqual('bbbb\ncccc\n', tail)
+        self.assertEqual(5, skipped)
+
+    def test_replay_subscribe_with_tail_cut_to_full_line(self):
+        observable = self.create_replay_observable()
+        observable.push('line1\nline2\n')
+        observable.push('line3\n')
+
+        tail, skipped = observable.subscribe_with_tail(_StoringObserver(), 9)
+
+        self.assertEqual('line3\n', tail)
+        self.assertEqual(12, skipped)
+
+    def test_replay_subscribe_with_tail_no_newline_in_tail(self):
+        observable = self.create_replay_observable()
+        observable.push('abcdefghij')
+
+        tail, skipped = observable.subscribe_with_tail(_StoringObserver(), 4)
+
+        self.assertEqual('ghij', tail)
+        self.assertEqual(6, skipped)
+
+    def test_replay_subscribe_with_tail_receives_new_data(self):
+        observable = self.create_replay_observable()
+        observable.push('old\n')
+
+        observer = _StoringObserver()
+        observable.subscribe_with_tail(observer, 100)
+        observable.push('new\n')
+
+        self.assertEqual(['new\n'], observer.data)
+
+    def test_replay_subscribe_with_tail_when_closed(self):
+        observable = self.create_replay_observable()
+        observable.push('text\n')
+        observable.close()
+
+        observer = _StoringObserver()
+        tail, skipped = observable.subscribe_with_tail(observer, 100)
+
+        self.assertEqual('text\n', tail)
+        self.assertTrue(observer.closed)
+
     def test_unlimited_wait_close(self):
         observable = self.create_observable()
 

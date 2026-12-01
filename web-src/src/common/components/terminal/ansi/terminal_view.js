@@ -180,6 +180,12 @@ export class Terminal {
         destroyChildren(this.element);
     }
 
+    linesTrimmed(count) {
+        for (let i = 0; (i < count) && (this.element.firstChild !== null); i++) {
+            this.element.removeChild(this.element.firstChild);
+        }
+    }
+
     linesDeleted(startLine, endLine) {
         if (startLine >= this.element.childElementCount) {
             return;

@@ -9,7 +9,12 @@ export const STATUS_DISCONNECTED = 'disconnected';
 export const STATUS_ERROR = 'error';
 
 let oneSecDelay = 1000;
-let chunkLimit = 1000;
+const DEFAULT_MAX_LOG_SIZE = 2048 * 1024;
+
+function getMaxLogSize(rootState) {
+    const replaySizeKb = rootState?.serverConfig?.outputLimits?.replaySizeKb;
+    return isNull(replaySizeKb) ? DEFAULT_MAX_LOG_SIZE : replaySizeKb * 1024;
+}
 
 export default (id, scriptName, parameterValues) => {
 
@@ -31,6 +36,11 @@ export default (id, scriptName, parameterValues) => {
         state: {
             id: id,
             logChunks: [],
+            // count of chunks, dropped from the beginning of logChunks
+            logChunksOffset: 0,
+            logSize: 0,
+            maxLogSize: DEFAULT_MAX_LOG_SIZE,
+            logTruncated: false,
             inputPromptText: null,
             downloadableFiles: [],
             inlineImages: {},
@@ -44,7 +54,8 @@ export default (id, scriptName, parameterValues) => {
         },
 
         actions: {
-            reconnect({state, dispatch, commit}) {
+            reconnect({state, dispatch, commit, rootState}) {
+                commit('SET_MAX_LOG_SIZE', getMaxLogSize(rootState));
                 dispatch('setStatus', STATUS_EXECUTING);
                 attachToWebsocket(internalState, state, commit, dispatch);
             },
@@ -91,8 +102,9 @@ export default (id, scriptName, parameterValues) => {
                 dispatch('setStatus', STATUS_INITIALIZING);
             },
 
-            start({state, dispatch, commit}, executionId) {
+            start({state, dispatch, commit, rootState}, executionId) {
                 commit('SET_ID', executionId);
+                commit('SET_MAX_LOG_SIZE', getMaxLogSize(rootState));
                 commit('SET_LOG', null);
                 dispatch('setStatus', STATUS_EXECUTING);
                 attachToWebsocket(internalState, state, commit, dispatch);
@@ -138,25 +150,33 @@ export default (id, scriptName, parameterValues) => {
             },
 
             SET_LOG(state, log) {
-                if (!log) {
-                    state.logChunks = [];
-                } else if (Array.isArray(log)) {
-                    // Ensure the array doesn't exceed chunkLimit
-                    if (log.length > chunkLimit) {
-                        state.logChunks = log.slice(-chunkLimit);
-                    } else {
-                        state.logChunks = log;
-                    }
-                } else {
-                    state.logChunks = [log];
-                }
+                state.logChunks = log ? [log] : [];
+                state.logChunksOffset = 0;
+                state.logSize = log ? log.length : 0;
+                state.logTruncated = false;
+            },
+
+            RESET_LOG(state, {text, truncatedChars}) {
+                state.logChunks = text ? [text] : [];
+                state.logChunksOffset = 0;
+                state.logSize = text ? text.length : 0;
+                state.logTruncated = truncatedChars > 0;
             },
 
             ADD_LOG_CHUNK(state, chunk) {
-                if (state.logChunks.length >= chunkLimit) {
-                    state.logChunks.shift();
-                }
                 state.logChunks.push(chunk);
+                state.logSize += chunk.length;
+
+                while ((state.logChunks.length > 1) && (state.logSize > state.maxLogSize)) {
+                    const removed = state.logChunks.shift();
+                    state.logSize -= removed.length;
+                    state.logChunksOffset++;
+                    state.logTruncated = true;
+                }
+            },
+
+            SET_MAX_LOG_SIZE(state, maxLogSize) {
+                state.maxLogSize = maxLogSize;
             },
 
             SET_PROMPT_TEXT(state, text) {
@@ -218,6 +238,9 @@ function attachToWebsocket(internalState, state, commit, dispatch) {
 
         if (eventType === 'output') {
             commit('ADD_LOG_CHUNK', data);
+
+        } else if (eventType === 'output_reset') {
+            commit('RESET_LOG', data);
 
         } else if (eventType === 'input') {
             commit('SET_PROMPT_TEXT', data);

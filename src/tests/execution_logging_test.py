@@ -224,6 +224,19 @@ class TestLoggingService(unittest.TestCase):
         log = self.logging_service.find_log('2')
         self.assertIsNone(log)
 
+    def test_open_log_by_id(self):
+        self.simulate_logging(execution_id='id_X', log_lines=['line1', '2', '', 'END'], exit_code=0)
+
+        with self.logging_service.open_log('id_X') as log_file:
+            content = log_file.read().decode('utf-8')
+
+        self.assertEqual('line1\n2\n\nEND\n', content)
+
+    def test_open_log_by_wrong_id(self):
+        self.simulate_logging(execution_id='1', log_lines=['text'])
+
+        self.assertIsNone(self.logging_service.open_log('2'))
+
     def test_exit_code_in_history(self):
         self.simulate_logging(execution_id='1', log_lines=['text'], exit_code=13)
 

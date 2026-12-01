@@ -262,6 +262,8 @@ class ScriptStreamSocket(tornado.websocket.WebSocketHandler):
         super().__init__(application, request, **kwargs)
 
         self.executor = None
+        self.output_stream = None
+        self.output_listener = None
 
     @check_authorization
     @inject_user
@@ -281,7 +283,13 @@ class ScriptStreamSocket(tornado.websocket.WebSocketHandler):
         user_id = identify_user(self)
 
         output_stream = execution_service.get_raw_output_stream(execution_id, user_id)
-        pipe_output_to_http(output_stream, self.safe_write)
+        self.output_stream = output_stream
+        self.output_listener = _OutputToWebsocketListener(self.safe_write)
+
+        replay_chars = self.application.server_config.output_replay_size_kb * 1024
+        tail, truncated_chars = output_stream.subscribe_with_tail(self.output_listener, replay_chars)
+        # written synchronously, so it precedes live output, which is queued via safe_write
+        self.write_message(wrap_to_server_event('output_reset', {'text': tail, 'truncatedChars': truncated_chars}))
 
         file_download_feature = self.application.file_download_feature
         web_socket = self
@@ -316,6 +324,9 @@ class ScriptStreamSocket(tornado.websocket.WebSocketHandler):
         self.executor.write_to_input(text)
 
     def on_close(self):
+        if self.output_stream is not None:
+            self.output_stream.unsubscribe(self.output_listener)
+
         audit_name = get_audit_name_from_request(self)
         LOGGER.info(audit_name + ' disconnected')
 
@@ -742,6 +753,41 @@ class GetLongHistoryEntryHandler(BaseRequestHandler):
         self.write(json.dumps(long_log))
 
 
+class DownloadExecutionLogHandler(BaseRequestHandler):
+    @check_authorization
+    @inject_user
+    async def get(self, user, execution_id):
+        if is_empty(execution_id):
+            respond_error(self, 400, 'Execution id is not specified')
+            return
+
+        logging_service = self.application.execution_logging_service
+        try:
+            history_entry = logging_service.find_history_entry(execution_id, user.user_id)
+        except AccessProhibitedException:
+            respond_error(self, 403, 'Access to execution #' + str(execution_id) + ' is prohibited')
+            return
+
+        log_file = logging_service.open_log(execution_id) if history_entry is not None else None
+        if log_file is None:
+            respond_error(self, 404, 'No log found for id ' + execution_id)
+            return
+
+        filename = '%s_%s.log' % (str(history_entry.script_name), execution_id)
+        self.set_header('Content-Type', 'text/plain; charset=utf-8')
+        self.set_header('Content-Disposition',
+                        'attachment; filename*=UTF-8\'\'' + urllib.parse.quote(filename, encoding='utf-8'))
+
+        with log_file:
+            while True:
+                chunk = log_file.read(64 * 1024)
+                if not chunk:
+                    break
+
+                self.write(chunk)
+                await self.flush()
+
+
 @tornado.web.stream_request_body
 class AddSchedule(StreamUploadRequestHandler):
 
@@ -775,15 +821,15 @@ class AddSchedule(StreamUploadRequestHandler):
         self.write(json.dumps({'id': id}))
 
 
-def pipe_output_to_http(output_stream, write_callback):
-    class OutputToHttpListener:
-        def on_next(self, output):
-            write_callback(wrap_to_server_event('output', output))
+class _OutputToWebsocketListener:
+    def __init__(self, write_callback):
+        self._write_callback = write_callback
 
-        def on_close(self):
-            pass
+    def on_next(self, output):
+        self._write_callback(wrap_to_server_event('output', output))
 
-    output_stream.subscribe(OutputToHttpListener())
+    def on_close(self):
+        pass
 
 
 def intercept_stop_when_running_scripts(io_loop, execution_service):
@@ -863,6 +909,7 @@ def init(server_config: ServerConfig,
                 (r'/executions/status/(.*)', GetExecutionStatus),
                 (r'/history/execution_log/short', GetShortHistoryEntriesHandler),
                 (r'/history/execution_log/long/(.*)', GetLongHistoryEntryHandler),
+                (r'/history/execution_log/raw/(.*)', DownloadExecutionLogHandler),
                 (r'/schedule', AddSchedule),
                 (r'/auth/info', AuthInfoHandler),
                 (r'/result_files/(.*)',

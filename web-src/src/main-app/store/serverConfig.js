@@ -6,7 +6,8 @@ export default {
     state: {
         serverName: null,
         enableScriptTitles: null,
-        version: null
+        version: null,
+        outputLimits: null
     },
 
     mutations: {
@@ -14,6 +15,7 @@ export default {
             state.serverName = config.title;
             state.version = config.version;
             state.enableScriptTitles = config.enableScriptTitles;
+            state.outputLimits = config.outputLimits;
         }
     },
 
